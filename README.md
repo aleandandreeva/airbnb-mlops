@@ -1,62 +1,92 @@
 # Airbnb MLOps
 
 Проект ML/DLOps.
-НИУ ВШЭ, магистратура «Аналитика больших данных».
 
-Данные: Inside Airbnb.
-
-Цель: разработка воспроизводимого ML-пайплайна,
-обучение модели на данных из S3 и развертывание API.
+Цель: прогнозирование стоимости аренды жилья Airbnb,
+создание воспроизводимого ML-пайплайна и API для предсказаний.
 
 ## Источник данных
 
 Inside Airbnb (https://insideairbnb.com/get-the-data/).
 
-Подготовленные данные хранятся в S3 (Yandex Cloud Object Storage).
-Локальная резервная копия: data/listings.csv.
+Подготовленные данные хранятся в Yandex Cloud Object Storage.
 
-## Рабочее окружение
+Bucket: `mlops26-course-bucket`
+Key: `prepared/listings.csv`
+Endpoint: `https://storage.yandexcloud.net`
+Region: `ru-central1`
 
-Python 3.11, Conda, JupyterLab.
+Данные загружаются напрямую из S3.
+Локальная резервная копия: `data/listings.csv`.
+
+## Структура проекта
+
+| Файл | Описание |
+|---|---|
+| 01_read_data.ipynb | Чтение данных из S3 |
+| 01_training.ipynb | Обучение и оценка модели |
+| 02_pipeline.ipynb | Sklearn Pipeline и сохранение модели |
+| train.py | Автоматическое обучение |
+| api.py | API для предсказаний |
+| Dockerfile.train | Docker-образ обучения |
+| Dockerfile.api | Docker-образ API |
+| compose.yaml | Совместный запуск контейнеров |
+| requirements.txt | Зависимости проекта |
+
+## Настройка окружения
+
+Python 3.11, Conda, JupyterLab, Docker.
+
+Клонирование репозитория:
+
+```bash
+git clone https://github.com/aleandandreeva/airbnb-mlops.git
+cd airbnb-mlops
+```
 
 Создание окружения:
 
-    conda create -n mlops26 python=3.11
-    conda activate mlops26
+```bash
+conda create -n mlops26 python=3.11
+conda activate mlops26
+pip install -r requirements.txt
+pip install jupyterlab ipykernel
+```
 
-Установка библиотек:
+## Настройка доступа к S3
 
-    pip install pandas boto3 jupyterlab ipykernel
+Создайте файл `.env` в корне проекта:
 
-Запуск ноутбука:
+```text
+AWS_ACCESS_KEY_ID=<your_access_key_id>
+AWS_SECRET_ACCESS_KEY=<your_secret_access_key>
+```
 
-    jupyter lab
+Файл `.env`, ключи доступа, CSV-файлы и обученная модель
+исключены из Git.
 
-## Часть 1
+## Чтение данных
 
-Ноутбук 01_read_data.ipynb реализует:
-- чтение данных из S3;
-- обработку ошибок доступа и сети;
-- переход к локальной копии при недоступности S3.
+Ноутбук `01_read_data.ipynb` реализует:
 
-Ключи доступа хранятся локально в secretkeys.py.
-Ключи и CSV-файлы не включаются в Git.
+- чтение данных из S3
+- обработку ошибок доступа и сети
+- сохранение локальной копии
+- чтение локальной копии при недоступности S3
 
-## ДЗ 1. Обучение модели
+## Обучение модели
 
-Ноутбук: `01_training.ipynb`.
+Ноутбук `01_training.ipynb`.
 
-Цель: прогнозирование стоимости аренды жилья Airbnb.
+Основные этапы:
 
-### Этапы
-- Загрузка данных из S3 через boto3
-- Получение учётных данных из переменных окружения
-- Очистка данных и удаление дубликатов
-- Разделение train/test по listing_id (80/20)
-- Заполнение пропусков медианой
-- Кодирование категориальных признаков
-- Обучение RandomForestRegressor
-- Сравнение с базовым прогнозом
+- загрузка данных из S3 через boto3
+- удаление дубликатов
+- разделение train/test по listing_id (80/20)
+- заполнение пропусков медианой
+- кодирование категориальных признаков
+- обучение RandomForestRegressor
+- сравнение с базовым прогнозом
 
 ### Результаты
 
@@ -67,109 +97,68 @@ Python 3.11, Conda, JupyterLab.
 
 Снижение MAE относительно baseline: 28.55%.
 
-### Дополнительные зависимости
+## Sklearn Pipeline
 
-pip install numpy scikit-learn python-dotenv
+Ноутбук `02_pipeline.ipynb`.
 
-### Настройка доступа к S3
+Предобработка и модель объединены в единый sklearn Pipeline:
 
- файл .env в корне проекта:
+- ColumnTransformer
+- SimpleImputer
+- OneHotEncoder
+- RandomForestRegressor
 
-    AWS_ACCESS_KEY_ID=<your_access_key_id>
-    AWS_SECRET_ACCESS_KEY=<your_secret_access_key>
+Обученный Pipeline сохраняется в `model.pkl` с помощью pickle.
 
-Файл .env исключён из Git и не публикуется в репозитории.
+Метрики совпадают с результатами первого ноутбука.
 
-## ДЗ 1. Sklearn Pipeline
+### Запуск
 
-Ноутбук: `02_pipeline.ipynb`.
-
-### Реализация
-- сolumnTransformer для предобработки признаков
-- simpleImputer для заполнения пропусков медианой
-- OneHotEncoder для категориальных признаков
-- объединение предобработки и RandomForestRegressor
-  в единый sklearn Pipeline
-- обучение и оценка качества модели
-- сохранение обученного Pipeline с помощью pickle
-- загрузка модели и проверка совпадения предсказаний
-
-### Результаты
-
-| Метрика | Значение |
-|---|---:|
-| MAE | 106.85 |
-| RMSE | 388.84 |
-| R2 | 0.1426 |
-
-Метрики совпадают.
-
-Модель сохраняется в файл model.pkl.
+```bash
+jupyter lab
+```
 
 
-Файл модели исключён из Git и создаётся
-при выполнении ноутбука.
+## Автоматизация обучения в Docker
 
-## ДЗ 1. Автоматизация обучения в Docker
+`train.py` автоматически загружает данные из S3,
+выполняет предобработку, обучает модель и рассчитывает метрики.
 
-### Файлы
-- train.py — скрипт загрузки данных, обучения и сохранения модели.
-- requirements.txt — зафиксированные версии библиотек.
-- Dockerfile.train — Docker-образ для обучения.
-- compose.yaml — конфигурация Docker Compose.
-- .dockerignore — исключение секретов и лишних файлов.
+Запуск только обучения:
 
-### Запуск обучения
+```bash
+docker compose up --build train
+```
 
-    docker compose up --build train
+Модель сохраняется в общем Docker volume `model_data`
+по пути `/models/model.pkl`.
 
-Для запуска необходим Docker и файл .env
-с учётными данными S3.
+Проверка модели:
 
-Скрипт автоматически загружает данные из S3,
-выполняет предобработку, обучает Pipeline,
-рассчитывает метрики и сохраняет модель.
+```bash
+docker compose run --rm --no-deps train ls -lh /models/
+```
 
-Модель сохраняется в именованном томе model_data
-по пути /models/model.pkl.
+## FastAPI и Docker Compose
 
-### Проверка сохранённой модели
+API загружает готовый Pipeline при запуске.
+Повторное обучение внутри API не выполняется.
 
-    docker compose ps -a
-    docker compose run --rm --no-deps train ls -lh /models/
+### Запуск всего проекта
 
-Обучение успешно проверено внутри Docker-контейнера.
-Контейнер завершает работу с кодом 0.
-Размер сохранённой модели — около 55 МБ.
-
-## Часть 5. FastAPI и Docker Compose
-
-Реализован REST API для предсказания стоимости жилья Airbnb.
-
-### Компоненты
-
-`api.py` - приложение FastAPI
- `Dockerfile.api` - Docker-образ сервиса предсказаний
-`compose.yaml` - совместный запуск обучения и API
-`model_data` -  общий Docker  для хранения модели
-
-API загружает готовый sklearn Pipeline при запуске.
-
-### Запуск общий
-
-После настройки переменных окружения в файле `.env`:
+После настройки файла `.env`:
 
 ```bash
 docker compose up --build
 ```
 
-Сначала запускается `train`, который загружает данные
-из S3, обучает модель и сохраняет её в `/models/model.pkl`.
+Сначала запускается обучение.
+После его успешного завершения автоматически запускается API.
 
-После успешного завершения обучения запускается сервис `api`.
-Общий  подключается к API в режиме только для чтения.
+Оба контейнера используют общий Docker volume.
+API подключает модель в режиме только для чтения.
 
-### Проверка
+### Проверка состояния
 
 ```bash
 docker compose ps -a
@@ -179,7 +168,7 @@ docker compose ps -a
 
 Swagger UI: http://localhost:8000/docs
 
-Проверка сервиса:
+Проверка:
 
 ```bash
 curl http://localhost:8000/health
@@ -210,13 +199,14 @@ curl -X POST http://localhost:8000/predict \
 {"prediction": 319.83800238095233}
 ```
 
-### Результаты проверки
+### Результаты
 
 - обучение в Docker завершилось с кодом 0
-- модель сохранена 
+- модель сохранена
 - API автоматически запустился после обучения
 - POST /predict возвращает HTTP 200 и предсказание
 - предсказания при локальном запуске и в Docker совпадают
+- проверена обработка пропусков и неизвестных категорий
 
 ### Остановка контейнеров
 
@@ -224,3 +214,4 @@ curl -X POST http://localhost:8000/predict \
 docker compose down
 ```
 
+Модель сохраняется в Docker volume после остановки контейнеров.
