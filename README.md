@@ -141,3 +141,86 @@ pip install numpy scikit-learn python-dotenv
 Обучение успешно проверено внутри Docker-контейнера.
 Контейнер завершает работу с кодом 0.
 Размер сохранённой модели — около 55 МБ.
+
+## Часть 5. FastAPI и Docker Compose
+
+Реализован REST API для предсказания стоимости жилья Airbnb.
+
+### Компоненты
+
+`api.py` - приложение FastAPI
+ `Dockerfile.api` - Docker-образ сервиса предсказаний
+`compose.yaml` - совместный запуск обучения и API
+`model_data` -  общий Docker  для хранения модели
+
+API загружает готовый sklearn Pipeline при запуске.
+
+### Запуск общий
+
+После настройки переменных окружения в файле `.env`:
+
+```bash
+docker compose up --build
+```
+
+Сначала запускается `train`, который загружает данные
+из S3, обучает модель и сохраняет её в `/models/model.pkl`.
+
+После успешного завершения обучения запускается сервис `api`.
+Общий  подключается к API в режиме только для чтения.
+
+### Проверка
+
+```bash
+docker compose ps -a
+```
+
+### Документация API
+
+Swagger UI: http://localhost:8000/docs
+
+Проверка сервиса:
+
+```bash
+curl http://localhost:8000/health
+```
+
+### Пример
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+    "latitude": 51.5074,
+    "longitude": -0.1278,
+    "accommodates": 2,
+    "bathrooms": 1,
+    "bedrooms": 1,
+    "beds": 1,
+    "minimum_nights": 2,
+    "neighbourhood_cleansed": "Westminster",
+    "property_type": "Entire rental unit",
+    "room_type": "Entire home/apt"
+  }'
+```
+
+Пример ответа:
+
+```json
+{"prediction": 319.83800238095233}
+```
+
+### Результаты проверки
+
+- обучение в Docker завершилось с кодом 0
+- модель сохранена 
+- API автоматически запустился после обучения
+- POST /predict возвращает HTTP 200 и предсказание
+- предсказания при локальном запуске и в Docker совпадают
+
+### Остановка контейнеров
+
+```bash
+docker compose down
+```
+
