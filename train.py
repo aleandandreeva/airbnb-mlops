@@ -5,8 +5,8 @@ from pathlib import Path
 import boto3
 import numpy as np
 import pandas as pd
-
 from dotenv import load_dotenv
+
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import OneHotEncoder
@@ -20,16 +20,26 @@ from sklearn.metrics import (
 )
 
 
-def main():
-    load_dotenv()
+NUMERIC_FEATURES = [
+    "latitude",
+    "longitude",
+    "accommodates",
+    "bathrooms",
+    "bedrooms",
+    "beds",
+    "minimum_nights"
+]
 
-    bucket = os.getenv("S3_BUCKET", "mlops26-course-bucket")
-    key = os.getenv("S3_KEY", "prepared/listings.csv")
-    model_path = Path(os.getenv("MODEL_PATH", "model.pkl"))
+CATEGORICAL_FEATURES = [
+    "neighbourhood_cleansed",
+    "property_type",
+    "room_type"
+]
 
-    # Загрузка данных
-    print("Loading data from S3...")
+FEATURES = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 
+
+def load_data(bucket, key):
     s3 = boto3.client(
         "s3",
         endpoint_url="https://storage.yandexcloud.net",
@@ -40,38 +50,23 @@ def main():
 
     response = s3.get_object(Bucket=bucket, Key=key)
 
-    df = pd.read_csv(
+    return pd.read_csv(
         response["Body"],
         dtype={"listing_id": str}
     )
 
-    print("Dataset shape:", df.shape)
 
-    # Очистка данных
+def prepare_data(df):
     df = df.drop_duplicates().copy()
 
-    numeric_features = [
-        "latitude",
-        "longitude",
-        "accommodates",
-        "bathrooms",
-        "bedrooms",
-        "beds",
-        "minimum_nights"
-    ]
-
-    categorical_features = [
-        "neighbourhood_cleansed",
-        "property_type",
-        "room_type"
-    ]
-
-    features = numeric_features + categorical_features
-
-    X = df[features]
+    X = df[FEATURES]
     y = df["price"]
+    groups = df["listing_id"]
 
-    # Разделение данных
+    return X, y, groups
+
+
+def split_data(X, y, groups):
     splitter = GroupShuffleSplit(
         n_splits=1,
         test_size=0.2,
@@ -79,22 +74,24 @@ def main():
     )
 
     train_idx, test_idx = next(
-        splitter.split(X, y, groups=df["listing_id"])
+        splitter.split(X, y, groups=groups)
     )
 
-    X_train = X.iloc[train_idx]
-    X_test = X.iloc[test_idx]
+    return (
+        X.iloc[train_idx],
+        X.iloc[test_idx],
+        y.iloc[train_idx],
+        y.iloc[test_idx]
+    )
 
-    y_train = y.iloc[train_idx]
-    y_test = y.iloc[test_idx]
 
-    # Предобработка
+def create_pipeline(n_estimators=100, min_samples_leaf=2):
     preprocessor = ColumnTransformer(
         transformers=[
             (
                 "num",
                 SimpleImputer(strategy="median"),
-                numeric_features
+                NUMERIC_FEATURES
             ),
             (
                 "cat",
@@ -102,29 +99,54 @@ def main():
                     handle_unknown="ignore",
                     sparse_output=False
                 ),
-                categorical_features
+                CATEGORICAL_FEATURES
             )
         ]
     )
 
-    # Создание Pipeline
-    pipeline = Pipeline(
+    return Pipeline(
         steps=[
             ("preprocessor", preprocessor),
             ("model", RandomForestRegressor(
-                n_estimators=100,
-                min_samples_leaf=2,
+                n_estimators=n_estimators,
+                min_samples_leaf=min_samples_leaf,
                 random_state=42,
                 n_jobs=-1
             ))
         ]
     )
 
-    # Обучение
+
+def save_model(pipeline, model_path):
+    model_path = Path(model_path)
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(model_path, "wb") as file:
+        pickle.dump(pipeline, file)
+
+
+def main():
+    load_dotenv()
+
+    bucket = os.getenv("S3_BUCKET", "mlops26-course-bucket")
+    key = os.getenv("S3_KEY", "prepared/listings.csv")
+    model_path = Path(os.getenv("MODEL_PATH", "model.pkl"))
+
+    print("Loading data from S3...")
+    df = load_data(bucket, key)
+    print("Dataset shape:", df.shape)
+
+    X, y, groups = prepare_data(df)
+
+    X_train, X_test, y_train, y_test = split_data(
+        X, y, groups
+    )
+
+    pipeline = create_pipeline()
+
     print("Training model...")
     pipeline.fit(X_train, y_train)
 
-    # Оценка качества
     y_pred = pipeline.predict(X_test)
 
     mae = mean_absolute_error(y_test, y_pred)
@@ -135,11 +157,7 @@ def main():
     print(f"RMSE: {rmse:.2f}")
     print(f"R2:   {r2:.4f}")
 
-    # Сохранение модели
-    model_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(model_path, "wb") as file:
-        pickle.dump(pipeline, file)
+    save_model(pipeline, model_path)
 
     print(f"Model saved to: {model_path}")
     print("Training completed successfully!")
