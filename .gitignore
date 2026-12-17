@@ -8,3 +8,6 @@ data/
 *.pkl
 mlruns/
 .pytest_cache/
+
+mlflow.db*
+mlartifacts/

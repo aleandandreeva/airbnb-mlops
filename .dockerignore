@@ -10,3 +10,6 @@ __pycache__/
 .venv/
 mlruns/
 .pytest_cache/
+
+mlflow.db*
+mlartifacts/
