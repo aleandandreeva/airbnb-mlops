@@ -286,3 +286,24 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5002
 готовая модель или работающий Docker.
 
 Результат: 9 тестов успешно пройдены.
+
+## ДЗ 2. CI — GitHub Actions
+
+Автоматическое тестирование настроено в файле
+.github/workflows/tests.yml.
+
+Workflow запускается при push и pull_request.
+
+Этапы:
+- получение кода репозитория;
+- настройка Python 3.11;
+- установка зависимостей;
+- запуск pytest.
+
+Для выполнения CI не требуются Docker, доступ к S3,
+секретные ключи или MLflow-сервер.
+
+Результаты запусков доступны во вкладке Actions:
+https://github.com/aleandandreeva/airbnb-mlops/actions
+
+Первый запуск завершился успешно: все 9 тестов пройдены.
