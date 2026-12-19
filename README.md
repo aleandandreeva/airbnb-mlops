@@ -337,7 +337,7 @@ https://github.com/aleandandreeva/airbnb-mlops/actions
     pip install -r requirements-streamlit.txt
     streamlit run app.py
 
-Приложение доступно по адресу http://localhost:8501.
+После запуска приложение доступно локально по адресу http://localhost:8501. Для работы приложения необходимо оставить Streamlit-сервер запущенным.
 
 ### Демонстрационные данные
 
